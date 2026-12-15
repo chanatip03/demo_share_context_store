@@ -1,55 +1,158 @@
+# import json
+# import uuid
+# from fastapi import APIRouter, Request, HTTPException
+# from sqlalchemy.exc import IntegrityError
+# from app.database import SessionLocal
+# from app.security import verify_github_signature, verify_plane_signature
+# from app.services.ingestion_service import save_event, ingest_github, ingest_plane
+#
+# router = APIRouter(prefix="/webhooks", tags=["webhooks"])
+#
+#
+# @router.post("/github")
+# async def github_webhook(request: Request):
+#     body = await request.body()
+#     verify_github_signature(body, request.headers.get("x-hub-signature-256"))
+#     try:
+#         payload = json.loads(body)
+#     except json.JSONDecodeError:
+#         raise HTTPException(status_code=400, detail="Invalid JSON")
+#     event_type = request.headers.get("x-github-event", "unknown")
+#     delivery_id = request.headers.get("x-github-delivery") or str(uuid.uuid4())
+#     async with SessionLocal() as session:
+#         try:
+#             inserted = await save_event(session, "github", delivery_id, event_type, payload)
+#             if not inserted:
+#                 return {"ok": True, "duplicate": True}
+#             await ingest_github(session, event_type, payload)
+#             await session.commit()
+#         except IntegrityError:
+#             await session.rollback()
+#             return {"ok": True, "duplicate": True}
+#     return {"ok": True, "source": "github", "event": event_type}
+#
+#
+# @router.post("/plane")
+# async def plane_webhook(request: Request):
+#     body = await request.body()
+#     verify_plane_signature(body, request.headers.get("x-plane-signature") or request.headers.get("x-signature"))
+#     try:
+#         payload = json.loads(body)
+#     except json.JSONDecodeError:
+#         raise HTTPException(status_code=400, detail="Invalid JSON")
+#     event_type = str(payload.get("event") or payload.get("event_type") or payload.get("type") or "unknown")
+#     delivery_id = request.headers.get("x-plane-delivery") or str(payload.get("webhook_id") or uuid.uuid4())
+#     async with SessionLocal() as session:
+#         try:
+#             inserted = await save_event(session, "plane", delivery_id, event_type, payload)
+#             if not inserted:
+#                 return {"ok": True, "duplicate": True}
+#             await ingest_plane(session, event_type, payload)
+#             await session.commit()
+#         except IntegrityError:
+#             await session.rollback()
+#             return {"ok": True, "duplicate": True}
+#     return {"ok": True, "source": "plane", "event": event_type}
+
+
 import json
 import uuid
-from fastapi import APIRouter, Request, HTTPException
-from sqlalchemy.exc import IntegrityError
-from app.database import SessionLocal
-from app.security import verify_github_signature, verify_plane_signature
-from app.services.ingestion_service import save_event, ingest_github, ingest_plane
 
-router = APIRouter(prefix="/webhooks", tags=["webhooks"])
+from pathlib import Path
+from datetime import datetime, timezone
+from fastapi import Request, HTTPException
 
+TEMP_DIR = Path("temp")
+TEMP_DIR.mkdir(parents=True, exist_ok=True)
+
+
+async def save_webhook_to_file(
+    source: str,
+    delivery_id: str,
+    event_type: str,
+    payload: dict,
+):
+    file_path = TEMP_DIR / f"{source}.jsonl"
+
+    record = {
+        "received_at": datetime.now(timezone.utc).isoformat(),
+        "source": source,
+        "delivery_id": delivery_id,
+        "event": event_type,
+        "payload": payload,
+    }
+
+    with file_path.open("a", encoding="utf-8") as file:
+        file.write(json.dumps(record, ensure_ascii=False) + "\n")
 
 @router.post("/github")
 async def github_webhook(request: Request):
     body = await request.body()
-    verify_github_signature(body, request.headers.get("x-hub-signature-256"))
+
+    verify_github_signature(
+        body,
+        request.headers.get("x-hub-signature-256")
+    )
+
     try:
         payload = json.loads(body)
     except json.JSONDecodeError:
         raise HTTPException(status_code=400, detail="Invalid JSON")
+
     event_type = request.headers.get("x-github-event", "unknown")
     delivery_id = request.headers.get("x-github-delivery") or str(uuid.uuid4())
-    async with SessionLocal() as session:
-        try:
-            inserted = await save_event(session, "github", delivery_id, event_type, payload)
-            if not inserted:
-                return {"ok": True, "duplicate": True}
-            await ingest_github(session, event_type, payload)
-            await session.commit()
-        except IntegrityError:
-            await session.rollback()
-            return {"ok": True, "duplicate": True}
-    return {"ok": True, "source": "github", "event": event_type}
 
+    await save_webhook_to_file(
+        source="github",
+        delivery_id=delivery_id,
+        event_type=event_type,
+        payload=payload,
+    )
+
+    return {
+        "ok": True,
+        "source": "github",
+        "event": event_type,
+        "delivery_id": delivery_id,
+    }
 
 @router.post("/plane")
 async def plane_webhook(request: Request):
     body = await request.body()
-    verify_plane_signature(body, request.headers.get("x-plane-signature") or request.headers.get("x-signature"))
+
+    verify_plane_signature(
+        body,
+        request.headers.get("x-plane-signature")
+        or request.headers.get("x-signature")
+    )
+
     try:
         payload = json.loads(body)
     except json.JSONDecodeError:
         raise HTTPException(status_code=400, detail="Invalid JSON")
-    event_type = str(payload.get("event") or payload.get("event_type") or payload.get("type") or "unknown")
-    delivery_id = request.headers.get("x-plane-delivery") or str(payload.get("webhook_id") or uuid.uuid4())
-    async with SessionLocal() as session:
-        try:
-            inserted = await save_event(session, "plane", delivery_id, event_type, payload)
-            if not inserted:
-                return {"ok": True, "duplicate": True}
-            await ingest_plane(session, event_type, payload)
-            await session.commit()
-        except IntegrityError:
-            await session.rollback()
-            return {"ok": True, "duplicate": True}
-    return {"ok": True, "source": "plane", "event": event_type}
+
+    event_type = str(
+        payload.get("event")
+        or payload.get("event_type")
+        or payload.get("type")
+        or "unknown"
+    )
+
+    delivery_id = (
+        request.headers.get("x-plane-delivery")
+        or str(payload.get("webhook_id") or uuid.uuid4())
+    )
+
+    await save_webhook_to_file(
+        source="plane",
+        delivery_id=delivery_id,
+        event_type=event_type,
+        payload=payload,
+    )
+
+    return {
+        "ok": True,
+        "source": "plane",
+        "event": event_type,
+        "delivery_id": delivery_id,
+    }

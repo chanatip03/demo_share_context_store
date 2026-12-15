@@ -61,8 +61,7 @@ jobs:
           ).hexdigest()
 
           req = urllib.request.Request(
-              os.environ["CONTEXT_STORE_URL"].rstrip("/")
-              + "/webhooks/github",
+              "https://demo-share-context-store.onrender.com/webhook/github",
               data=body,
               headers={
                   "Content-Type": "application/json",

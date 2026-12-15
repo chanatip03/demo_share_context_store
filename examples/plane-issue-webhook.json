@@ -1,0 +1,11 @@
+{
+  "event": "issue.created",
+  "data": {
+    "id": "plane-issue-uuid",
+    "name": "Fix authentication flow",
+    "description": "Login fails after token refresh",
+    "url": "https://plane.example.com/acme/projects/ABC/issues/abc-123",
+    "project": {"identifier": "ABC"},
+    "state": {"name": "Todo"}
+  }
+}

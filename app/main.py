@@ -1,6 +1,4 @@
 
-from contextlib import asynccontextmanager
-
 from fastapi import FastAPI
 
 from app.config import settings
@@ -8,23 +6,29 @@ from app.webhooks import router as webhook_router
 from app.mcp_server import mcp
 
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    # Start FastMCP session manager for Streamable HTTP
-    async with mcp.session_manager.run():
-        yield
+# สร้าง MCP ASGI application
+mcp_app = mcp.http_app(
+    path="/",
+    transport="streamable-http",
+)
 
 
+# ใช้ Lifespan จาก FastMCP โดยตรง
 app = FastAPI(
     title="Context Store MCP Server",
     version="1.0.0",
-    lifespan=lifespan,
+    lifespan=mcp_app.lifespan,
 )
 
-# GitHub and Plane Webhooks
-app.include_router(webhook_router, prefix="/webhooks")
+
+# Webhook endpoints
+app.include_router(
+    webhook_router,
+    prefix="/webhooks",
+)
 
 
+# Health check
 @app.get("/health")
 async def health():
     return {
@@ -33,9 +37,5 @@ async def health():
     }
 
 
-# Mount FastMCP Streamable HTTP
-mcp_asgi = mcp.http_app(
-    transport="streamable-http",
-)
-
-app.mount("/mcp", mcp_asgi)
+# Mount MCP endpoint
+app.mount("/mcp", mcp_app)

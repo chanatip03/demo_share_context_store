@@ -67,13 +67,10 @@ from fastapi import APIRouter, Request, HTTPException
 
 from app.config import settings
 
+from app.mcp_server import TEMP_DIR
+
 
 router = APIRouter()
-
-# Store webhook logs in JSONL files
-TEMP_DIR = Path("temp")
-TEMP_DIR.mkdir(parents=True, exist_ok=True)
-
 
 def verify_github_signature(body: bytes, signature: str | None):
     """Verify GitHub webhook signature using HMAC SHA256."""

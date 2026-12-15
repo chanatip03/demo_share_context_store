@@ -2,23 +2,23 @@ from contextlib import asynccontextmanager
 import os
 from fastapi import FastAPI
 from app.config import settings
-from app.database import initialize_database, close_database
+# from app.database import initialize_database, close_database
 from app.webhooks import router as webhook_router
 from app.mcp_server import mcp
 from app.security import verify_mcp_access
 
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    if settings.auto_create_schema:
-        await initialize_database()
-    # FastMCP's Streamable HTTP session manager must be running for MCP requests.
-    async with mcp.session_manager.run():
-        yield
-    await close_database()
+# @asynccontextmanager
+# async def lifespan(app: FastAPI):
+#     if settings.auto_create_schema:
+#         await initialize_database()
+#     # FastMCP's Streamable HTTP session manager must be running for MCP requests.
+#     async with mcp.session_manager.run():
+#         yield
+#     await close_database()
 
 
-app = FastAPI(title="Context Store MCP Server", version="1.0.0", lifespan=lifespan)
+app = FastAPI(title="Context Store MCP Server", version="1.0.0")
 app.include_router(webhook_router)
 
 

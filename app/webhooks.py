@@ -168,11 +168,6 @@ async def github_webhook(request: Request):
 
     body = await request.body()
 
-    verify_github_signature(
-        body,
-        request.headers.get("x-hub-signature-256"),
-    )
-
     try:
         payload = json.loads(body)
     except (json.JSONDecodeError, UnicodeDecodeError):

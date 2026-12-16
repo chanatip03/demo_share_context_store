@@ -13,7 +13,6 @@ jobs:
     steps:
       - name: Send context event
         env:
-          CONTEXT_STORE_URL: https://demo-share-context-store.onrender.com
           GITHUB_REPOSITORY: ${{ github.repository }}
           GITHUB_SHA: ${{ github.sha }}
           GITHUB_REF: ${{ github.ref }}
@@ -24,6 +23,7 @@ jobs:
           import json
           import os
           import urllib.request
+          import urllib.error
 
           payload = {
               "repository": {
@@ -62,8 +62,14 @@ jobs:
               method="POST"
           )
 
-          with urllib.request.urlopen(req) as response:
-              print("Status:", response.status)
-              print(response.read().decode())
+          try:
+              with urllib.request.urlopen(req) as response:
+                  print("Status:", response.status)
+                  print("Response:", response.read().decode())
+
+          except urllib.error.HTTPError as error:
+              print("HTTP Status:", error.code)
+              print("Response:", error.read().decode())
+              raise
 
           PY
